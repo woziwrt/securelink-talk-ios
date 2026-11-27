@@ -51,6 +51,7 @@ extension Color {
 	
 	static let redDanger200 = Color(hex: "#F5CCBE")
 	static let redDanger500 = Color(hex: "#DD5F5F")
+	static let redDanger600 = Color(hex: "#B03A3A") // SecureLink: same red as Android red_danger_600 (ZRTP new-device warning)
 	static let redDanger700 = Color(hex: "#9E3548")
 	
 	static let greenSuccess500 = Color(hex: "#4FAE80")

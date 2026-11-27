@@ -691,7 +691,8 @@
 "Nic dalšího nastavovat nemusíte." = "There is nothing else to set up.";
 "securelink_landing_intro" = "Communication only within your circle.\n\nTo sign in, open the message from your administrator again and tap the link in it. The page recognises you and offers to open SecureLink and sign you in.";
 "securelink_landing_have_qr" = "I have a QR code from my administrator";
-"Druhá strana má nové zařízení. Řekněte si navzájem bezpečnostní slovo a potvrďte, že souhlasí." = "The other person has a new device. Read the security word to each other and confirm that it matches.";
+"Pokud druhá strana telefon neměnila, hovor ukončete – může ho někdo odposlouchávat. Jinak si řekněte bezpečnostní slovo a potvrďte, že souhlasí." = "If the other person did not change their phone, end the call – someone may be listening in. Otherwise read the security word to each other and confirm that it matches.";
+"Ukončit hovor" = "End call";
 "Řekněte si navzájem bezpečnostní slovo. Musí být na obou telefonech stejné." = "Read the security word to each other. It must be the same on both phones.";
 "Souhlasí" = "It matches";
 "Nesouhlasí" = "No match";

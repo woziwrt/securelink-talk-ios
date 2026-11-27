@@ -57,7 +57,7 @@ struct ZRTPPopup: View {
 
 			VStack(alignment: .center, spacing: 10) {
 				Text(callViewModel.cacheMismatch
-					 ? LocalizedStringKey("Druhá strana má nové zařízení. Řekněte si navzájem bezpečnostní slovo a potvrďte, že souhlasí.")
+					 ? LocalizedStringKey("Pokud druhá strana telefon neměnila, hovor ukončete – může ho někdo odposlouchávat. Jinak si řekněte bezpečnostní slovo a potvrďte, že souhlasí.")
 					 : LocalizedStringKey("Řekněte si navzájem bezpečnostní slovo. Musí být na obou telefonech stejné."))
 					.default_text_style(styleSize: 16)
 					.multilineTextAlignment(.center)
@@ -68,6 +68,26 @@ struct ZRTPPopup: View {
 					.default_text_style_800(styleSize: 44)
 					.foregroundStyle(Color.orangeMain500)
 					.padding(.vertical, 14)
+
+				// SecureLink: a changed key looks exactly like a man-in-the-middle through a compromised server,
+				// so in the "new device" case ending the call is the first and most prominent choice.
+				if callViewModel.cacheMismatch {
+					Button(action: {
+						callViewModel.zrtpPopupDisplayed = false
+						callViewModel.terminateCall()
+					}, label: {
+						Text("Ukončit hovor")
+							.default_text_style_white_600(styleSize: 20)
+							.frame(height: 35)
+							.frame(maxWidth: .infinity)
+					})
+					.padding(.horizontal, 16)
+					.padding(.vertical, 10)
+					.background(Color.redDanger600)
+					.cornerRadius(60)
+					.padding(.horizontal, 16)
+					.padding(.bottom, 2)
+				}
 
 				HStack(spacing: 12) {
 					Button(action: {
@@ -83,6 +103,7 @@ struct ZRTPPopup: View {
 					.background(Color.greenSuccess500)
 					.cornerRadius(60)
 
+					if !callViewModel.cacheMismatch {
 					Button(action: {
 						callViewModel.updateZrtpSas(authTokenClicked: "")
 						callViewModel.zrtpPopupDisplayed = false
@@ -101,6 +122,7 @@ struct ZRTPPopup: View {
 							.inset(by: 0.5)
 							.stroke(Color.redDanger500, lineWidth: 1)
 					)
+					}
 				}
 				.padding(.horizontal, 16)
 				.padding(.bottom, 20)
@@ -109,7 +131,7 @@ struct ZRTPPopup: View {
 			.background(.white)
 			.cornerRadius(20)
 		}
-		.background(callViewModel.cacheMismatch ? Color.orangeWarning600 : Color.blueInfo500)
+		.background(callViewModel.cacheMismatch ? Color.redDanger600 : Color.blueInfo500)
 		.cornerRadius(20)
 		.padding(.horizontal, 16)
 		.frame(maxWidth: SharedMainViewModel.shared.maxWidth)
