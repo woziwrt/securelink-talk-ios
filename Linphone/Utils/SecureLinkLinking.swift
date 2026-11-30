@@ -7,6 +7,7 @@
 
 import Foundation
 import UIKit
+import Security
 import SwiftUI
 import linphonesw
 
@@ -270,22 +271,47 @@ enum SecureLinkLinking {
 				return
 			}
 			let identity = account.params?.identityAddress?.asStringUriOnly() ?? ""
-			var body: [String: String] = [:]
+			// SecureLink: one request id per tap (never logged). The server's worker may answer after link.php gave up (503)
+			// and still change the password; the same request with the same rid then gets that stored answer (5 min) –
+			// without it this phone would never learn the new password and be signed out with the others
+			guard let rid = requestId() else {
+				DispatchQueue.main.async { done(false) }
+				return
+			}
+			var body: [String: String] = ["rid": rid]
 			if let instance = instanceId(core) { body["keep"] = instance }
 			Log.warn("[SecureLink Linking] signing out all other devices of \(identity)")
-			send(url, method: "POST", json: body, login: login) { code, data in
-				let json = code == 200 ? data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } : nil
-				guard let password = json?["password"] as? String, !password.isEmpty else {
-					Log.error("[SecureLink Linking] signing out the other devices failed: \(code)")
-					DispatchQueue.main.async { done(false) }
-					return
-				}
-				CoreContext.shared.doOnCoreQueue { core in
-					let stored = takeNewPassword(core, identity: identity, password: password)
-					DispatchQueue.main.async { done(stored) }
+			func attempt(_ number: Int) {
+				send(url, method: "POST", json: body, login: login) { code, data in
+					if (code == 503 || code == 0) && number < 1 + logoutRetries {
+						Log.warn("[SecureLink Linking] signing out the other devices: \(code), asking again (\(number)/\(logoutRetries))")
+						DispatchQueue.global().asyncAfter(deadline: .now() + 5) { attempt(number + 1) }
+						return
+					}
+					let json = code == 200 ? data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } : nil
+					guard let password = json?["password"] as? String, !password.isEmpty else {
+						Log.error("[SecureLink Linking] signing out the other devices failed: \(code)")
+						DispatchQueue.main.async { done(false) }
+						return
+					}
+					CoreContext.shared.doOnCoreQueue { core in
+						let stored = takeNewPassword(core, identity: identity, password: password)
+						DispatchQueue.main.async { done(stored) }
+					}
 				}
 			}
+			attempt(1)
 		}
+	}
+
+	/// repeats of the same "sign out the others" after a 503 or no answer, ~5 s apart
+	private static let logoutRetries = 3
+
+	/// 32 lowercase hex characters from the system's secure random source (the server takes 24–64)
+	private static func requestId() -> String? {
+		var bytes = [UInt8](repeating: 0, count: 16)
+		guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
+		return bytes.map { String(format: "%02x", $0) }.joined()
 	}
 
 	/// the account's auth info gets the new password (SHA-256, the old ha1 is wrong now) and the account registers again.
