@@ -73,6 +73,12 @@ class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
 		if metadataObj.type == AVMetadataObject.ObjectType.qr,
 		   let result = metadataObj.stringValue {
 			if !result.isEmpty && result != lastResult {
+				// SecureLink: a computer asking to join this account – confirmed on its own screen, never here
+				if SecureLinkLinking.isLinkCode(result) {
+					lastResult = result
+					SecureLinkLinking.handle(result)
+					return
+				}
 				if let url = NSURL(string: result) {
 					// SecureLink: a personal invitation (https://<install host>/i/<token>, asks for the code sent by SMS) and the
 					// review page (/r/<code>) are web pages, not logins – a new user scanned the invitation with the app and got
