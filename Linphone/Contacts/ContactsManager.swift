@@ -836,7 +836,11 @@ final class ContactsManager: ObservableObject {
 		self.coreContext.doOnCoreQueue { core in
 			// SecureLink: a signed-out circle's or a moved server's old directory must not stay (A2)
 			SecureLinkAccounts.pruneOrphanDirectories(core)
-			if SecureLinkAccounts.isMultiServer(core) { // two servers: each directory with its own account's password
+			// two servers: each directory with its own account's password. One server without the SDK's own directory
+			// list (gone with a signed-out circle that held [misc] contacts-vcard-list – Petr's iPhone 16, 1. 12. 2026,
+			// kept old names and showed new people as numbers): the same download, it needs no SDK list
+			let hasServerList = core.friendsLists.contains { $0.type == .CardDAV || $0.type == .VCard4 }
+			if SecureLinkAccounts.isMultiServer(core) || !hasServerList {
 				SecureLinkAccounts.refreshDirectories(core)
 				return
 			}
