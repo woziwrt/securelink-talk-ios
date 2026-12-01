@@ -478,7 +478,7 @@ enum SecureLinkAdmin {
 		CoreContext.shared.doOnCoreQueue { core in
 			let account = account ?? core.defaultAccount
 			let link = setting(core, "request_url", account)
-			guard let url = URL(string: link), !link.isEmpty, let auth = account?.findAuthInfo(),
+			guard let url = URL(string: link), !link.isEmpty, let account = account, let auth = SecureLinkAccounts.ownAuthInfo(core, account),
 				  let user = auth.username, !user.isEmpty else {
 				Log.error("[SecureLink] deletion request: no request_url or no credentials")
 				DispatchQueue.main.async { done(false) }

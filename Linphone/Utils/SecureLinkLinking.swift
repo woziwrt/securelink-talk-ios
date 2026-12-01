@@ -117,7 +117,8 @@ enum SecureLinkLinking {
 
 	/// the account's login for HTTP digest (SHA-256), as the directory download. Core queue.
 	fileprivate static func login(_ account: Account) -> Login? {
-		guard let auth = account.findAuthInfo() else { return nil }
+		// this circle's own login: findAuthInfo can return another circle's when the user name is the same on both
+		guard let auth = SecureLinkAccounts.ownAuthInfo(account.core, account) else { return nil }
 		let user = auth.username ?? ""
 		let ha1 = (auth.algorithm ?? "").uppercased() == "SHA-256" ? (auth.ha1 ?? "") : ""
 		let password = auth.password ?? ""
@@ -318,7 +319,7 @@ enum SecureLinkLinking {
 	/// addAuthInfo replaces the auth info of the same user, realm and domain. Core queue.
 	private static func takeNewPassword(_ core: Core, identity: String, password: String) -> Bool {
 		guard let account = core.accountList.first(where: { $0.params?.identityAddress?.asStringUriOnly() == identity }),
-			  let old = account.findAuthInfo(), let fresh = old.clone() else {
+			  let old = SecureLinkAccounts.ownAuthInfo(core, account), let fresh = old.clone() else {
 			Log.error("[SecureLink Linking] the account is gone – the new password could not be stored")
 			return false
 		}
