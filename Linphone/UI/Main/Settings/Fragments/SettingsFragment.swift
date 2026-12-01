@@ -87,6 +87,10 @@ struct SettingsFragment: View {
 							PinLockRow()
 								.padding(.horizontal, 20)
 								.padding(.vertical, 15)
+							// SecureLink 1.3: computers signed in to the same account – link one by its QR code, sign out the others
+							LinkedDevicesRow()
+								.padding(.horizontal, 20)
+								.padding(.bottom, 15)
 							// TODO: Wait for VFS fix
 							/*
 							HStack(alignment: .center) {

@@ -59,6 +59,13 @@ class URIHandler {
 	}
 	
 	static func handleURL(url: URL) {
+		// SecureLink: a computer asking to join this account (securelink-link://<host>/l/<id>) – before the log line, the
+		// pairing id is not logged; the owner confirms on its own screen (SecureLinkLinking)
+		if url.scheme?.lowercased() == SecureLinkLinking.scheme {
+			Log.info("[URIHandler] handleURL: a pairing code")
+			DispatchQueue.main.async { SecureLinkLinking.handle(url.absoluteString) }
+			return
+		}
 		Log.info("[URIHandler] handleURL: \(url)")
 		if let scheme = url.scheme {
 			if secureCallSchemes.contains(scheme) {

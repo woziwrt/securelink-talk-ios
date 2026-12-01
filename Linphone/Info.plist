@@ -36,6 +36,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>securelink-config</string>
+				<string>securelink-link</string>
 			</array>
 		</dict>
 		<dict>

@@ -597,8 +597,31 @@ enum SecureLinkAccounts {
 		}.resume()
 	}
 
-	/// RFC 7616 digest (SHA-256, qop=auth) for a GET – the server is /opt/securelink/www/sl-auth.php
-	private static func digest(challenge: String, user: String, storedHa1: String, password: String, uri: String) -> String? {
+	/// SecureLink: a GET or POST to the account's own server with its digest login (pairing another device,
+	/// SecureLinkLinking): [done] gets the status code (0 = no answer) and the body. Nothing of the request is logged –
+	/// its path may carry a pairing id.
+	static func sendWithDigest(_ request: URLRequest, user: String, storedHa1: String, password: String,
+							   done: @escaping (Int, Data?) -> Void) {
+		session.dataTask(with: request) { data, response, error in
+			let http = response as? HTTPURLResponse
+			let code = http?.statusCode ?? 0
+			guard code == 401, request.value(forHTTPHeaderField: "Authorization") == nil, let url = request.url,
+				  let challenge = http?.value(forHTTPHeaderField: "WWW-Authenticate"),
+				  let header = digest(challenge: challenge, user: user, storedHa1: storedHa1, password: password, uri: url.path,
+									  method: request.httpMethod ?? "GET") else {
+				if code == 0 { Log.warn("[SecureLink Accounts] no answer: \(error?.localizedDescription ?? "")") }
+				done(code, data)
+				return
+			}
+			var signed = request
+			signed.setValue(header, forHTTPHeaderField: "Authorization")
+			sendWithDigest(signed, user: user, storedHa1: storedHa1, password: password, done: done)
+		}.resume()
+	}
+
+	/// RFC 7616 digest (SHA-256, qop=auth) for a GET (or a POST, pairing) – the server is /opt/securelink/www/sl-auth.php
+	private static func digest(challenge: String, user: String, storedHa1: String, password: String, uri: String,
+							   method: String = "GET") -> String? {
 		var fields: [String: String] = [:]
 		let pattern = try? NSRegularExpression(pattern: "(\\w+)=\"?([^\",]*)\"?")
 		for m in pattern?.matches(in: challenge, range: NSRange(challenge.startIndex..., in: challenge)) ?? [] {
@@ -611,7 +634,7 @@ enum SecureLinkAccounts {
 		guard !ha1.isEmpty, !nonce.isEmpty else { return nil }
 		let cnonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
 		let nc = "00000001"
-		let response = sha256("\(ha1):\(nonce):\(nc):\(cnonce):auth:" + sha256("GET:\(uri)"))
+		let response = sha256("\(ha1):\(nonce):\(nc):\(cnonce):auth:" + sha256("\(method):\(uri)"))
 		return "Digest username=\"\(user)\", realm=\"\(realm)\", nonce=\"\(nonce)\", uri=\"\(uri)\", "
 			+ "algorithm=SHA-256, qop=auth, nc=\(nc), cnonce=\"\(cnonce)\", response=\"\(response)\", opaque=\"\(opaque)\""
 	}
