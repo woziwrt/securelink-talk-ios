@@ -692,6 +692,10 @@ class ConversationViewModel: ObservableObject {
 	}
 	
 	func markAsRead() {
+		// SecureLink: "read" only for what is on the screen. The conversation stays open when the phone is locked or the
+		// app goes to the background, and new messages arriving then were marked read at once – the sender saw them
+		// read while nobody looked (Petr 1. 12. 2026). Back in the foreground the list marks them when it shows them.
+		guard UIApplication.shared.applicationState == .active else { return }
 		coreContext.doOnCoreQueue { _ in
 			if self.sharedMainViewModel.displayedConversation != nil {
 				let unreadMessagesCount = self.sharedMainViewModel.displayedConversation!.chatRoom.unreadMessagesCount

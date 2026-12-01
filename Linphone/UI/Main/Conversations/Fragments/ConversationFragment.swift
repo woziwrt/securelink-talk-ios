@@ -278,6 +278,8 @@ struct ConversationFragment: View {
 				if newPhase == .active {
 					if let displayed = SharedMainViewModel.shared.displayedConversation, navigationManager.peerAddr == nil || navigationManager.peerAddr!.contains(displayed.remoteSipUri) {
 						conversationViewModel.resetDisplayedChatRoom()
+						// SecureLink: what arrived while the app was in the background is on the screen now
+						conversationViewModel.markAsRead()
 					}
 				} else {
 					conversationViewModel.compose(stop: true, cachedConversation: cachedConversation)
