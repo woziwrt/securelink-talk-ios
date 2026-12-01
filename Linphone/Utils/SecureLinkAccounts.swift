@@ -59,9 +59,13 @@ enum SecureLinkAccounts {
 				let wide = config.getString(section: section, key: "dir_url", defaultString: "")
 				if !wide.isEmpty { return wide }
 			}
+			// exactly this circle's host: n1's domain securelink.cc is the parent of every other circle's
+			// (copservis.securelink.cc) – a suffix match gave n1 the copservis directory, refused with 401 (iPhone 16, 1. 12.)
 			let vcard = config.getString(section: "misc", key: "contacts-vcard-list", defaultString: "")
-			if let host = URL(string: vcard)?.host, host == domain || host.hasSuffix("." + domain) { return vcard }
+			if let host = URL(string: vcard)?.host, host == domain { return vcard }
 		}
+		// every SecureLink server serves its directory at https://<domain>/dir (the web host is the SIP domain)
+		if !domain.isEmpty, domain == "securelink.cc" || domain.hasSuffix(".securelink.cc") { return "https://\(domain)/dir" }
 		return ""
 	}
 
