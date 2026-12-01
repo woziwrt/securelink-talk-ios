@@ -35,6 +35,36 @@ enum SecureLinkAccounts {
 		return account?.params?.getCustomParam(key: paramPrefix + key) ?? ""
 	}
 
+	/// The login of [account] on its own server. account.findAuthInfo() matches the user name only: with the same user
+	/// name in two circles the second one got the first one's login – its directory answered 401 and stayed empty without
+	/// a word, and removing one circle would have taken the other one's login (1. 12. 2026, iPhone 11 with n1 + .191).
+	static func ownAuthInfo(_ core: Core?, _ account: Account) -> AuthInfo? {
+		let user = account.params?.identityAddress?.username ?? ""
+		let domain = account.params?.identityAddress?.domain ?? ""
+		if let core = core, !user.isEmpty,
+		   let own = core.authInfoList.first(where: { $0.username == user && ($0.domain == domain || $0.realm == domain) }) {
+			return own
+		}
+		return account.findAuthInfo()
+	}
+
+	/// The directory address of [account]: its own value, else – a circle signed in before the value existed – the
+	/// phone-wide profile of its domain. "" = none (logged: before, such a circle silently never loaded its people).
+	static func directoryURL(_ core: Core?, _ account: Account) -> String {
+		let own = setting(account, "dir_url")
+		if !own.isEmpty { return own }
+		let domain = account.params?.identityAddress?.domain ?? ""
+		if let config = core?.config, !domain.isEmpty {
+			if config.getString(section: section, key: "domain", defaultString: "") == domain {
+				let wide = config.getString(section: section, key: "dir_url", defaultString: "")
+				if !wide.isEmpty { return wide }
+			}
+			let vcard = config.getString(section: "misc", key: "contacts-vcard-list", defaultString: "")
+			if let host = URL(string: vcard)?.host, host == domain || host.hasSuffix("." + domain) { return vcard }
+		}
+		return ""
+	}
+
 	/// A conversation whose record the chat server dropped (fewer metadata, securelink-metadata-cleanup) and the other side
 	/// started again: liblinphone keeps its subscription to that conversation's events as "terminated" and refuses the
 	/// message at once (NotDelivered) until the conference list is subscribed again – what entering the background and the
@@ -95,7 +125,7 @@ enum SecureLinkAccounts {
 	/// the domain whose people a directory list holds – nil with one server (the directory then replaces everybody)
 	static func directoryDomain(_ list: FriendList) -> String? {
 		guard let core = list.core, isMultiServer(core), let uri = list.uri, !uri.isEmpty else { return nil }
-		return core.accountList.first { setting($0, "dir_url") == uri }?.params?.identityAddress?.domain
+		return core.accountList.first { directoryURL(core, $0) == uri }?.params?.identityAddress?.domain
 	}
 
 	/// the conversations of all accounts, newest first – two servers (two employers) are one list, the name says the company
@@ -371,15 +401,22 @@ enum SecureLinkAccounts {
 	static func refreshDirectories(_ core: Core) {
 		pruneOrphanDirectories(core)
 		for account in core.accountList {
-			let link = setting(account, "dir_url")
-			guard !link.isEmpty, let url = secureURL(link), let auth = account.findAuthInfo() else { continue }
+			let link = directoryURL(core, account)
+			let who = account.params?.identityAddress?.asStringUriOnly() ?? ""
+			guard !link.isEmpty, let url = secureURL(link), let auth = ownAuthInfo(core, account) else {
+				Log.error("[SecureLink Accounts] \(who): no directory address or no login – its people cannot be loaded")
+				continue
+			}
 			let user = auth.username ?? ""
 			let ha1 = (auth.algorithm ?? "").uppercased() == "SHA-256" ? (auth.ha1 ?? "") : ""
 			let password = auth.password ?? ""
 			let company = setting(account, "org_name")
 			let name = company.isEmpty ? (account.params?.identityAddress?.domain ?? "") : company
 			getWithDigest(url: url, user: user, storedHa1: ha1, password: password, authorization: nil) { body in
-				guard let body = body else { return }
+				guard let body = body else {
+					Log.error("[SecureLink Accounts] directory of \(name) (\(who)) was not loaded – its people stay as they were")
+					return
+				}
 				CoreContext.shared.doOnCoreQueue { core in fillDirectory(core, link, name, body) }
 			}
 		}
@@ -392,7 +429,7 @@ enum SecureLinkAccounts {
 	static func wipeIfAsked(_ core: Core, _ account: Account, done: @escaping (Bool) -> Void) {
 		var dir = setting(account, "dir_url")
 		if dir.isEmpty { dir = core.config?.getString(section: "misc", key: "contacts-vcard-list", defaultString: "") ?? "" }
-		guard dir.hasSuffix("/dir"), let url = secureURL(String(dir.dropLast(4)) + "/wipe"), let auth = account.findAuthInfo() else {
+		guard dir.hasSuffix("/dir"), let url = secureURL(String(dir.dropLast(4)) + "/wipe"), let auth = ownAuthInfo(core, account) else {
 			done(false)
 			return
 		}
@@ -425,7 +462,7 @@ enum SecureLinkAccounts {
 	/// and delete everything" in AccountModel.logout). Blocked: no unregister will come, so the credentials go at once.
 	static func wipeAccount(_ core: Core, _ account: Account) {
 		let wasLastAccount = core.accountList.count <= 1
-		let authInfo = account.findAuthInfo()
+		let authInfo = ownAuthInfo(core, account)
 		let directory = setting(account, "dir_url")
 		core.removeAccountWithData(account: account)
 		if let authInfo = authInfo { core.removeAuthInfo(info: authInfo) }
