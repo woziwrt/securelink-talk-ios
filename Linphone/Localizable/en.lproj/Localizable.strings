@@ -660,6 +660,8 @@
 "securelink_report_message_draft" = "⚠️ Report of a message from: %@ (%@), %@\nMessage: “%@”\nWhat happened: ";
 "securelink_block_contact" = "Block";
 "securelink_unblock_contact" = "Unblock";
+"securelink_attachment_too_big_one" = "File not attached, it is bigger than %d MB: %@";
+"securelink_attachment_too_big_other" = "Files not attached, they are bigger than %d MB: %@";
 "securelink_contact_blocked_toast" = "Contact blocked: their calls and messages no longer reach you, and the administrator has been notified.";
 "securelink_block_report_draft" = "🚫 Automatic report: I blocked %@ (%@) on my phone.";
 "securelink_contact_unblocked_toast" = "Contact unblocked";

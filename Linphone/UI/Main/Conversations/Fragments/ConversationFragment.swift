@@ -164,7 +164,7 @@ struct ConversationFragment: View {
 										}
 										
 										if let medias = mediasOrNil {
-											conversationViewModel.mediasToSend.append(contentsOf: medias)
+											conversationViewModel.appendAttachments(medias)
 										}
 										
 										self.mediasIsLoading = false
@@ -186,7 +186,7 @@ struct ConversationFragment: View {
 										}
 										
 										if let medias = mediasOrNil {
-											conversationViewModel.mediasToSend.append(contentsOf: medias)
+											conversationViewModel.appendAttachments(medias)
 										}
 										self.mediasIsLoading = false
 									}
@@ -249,7 +249,7 @@ struct ConversationFragment: View {
 									}
 									
 									if let medias = mediasOrNil {
-										conversationViewModel.mediasToSend.append(contentsOf: medias)
+										conversationViewModel.appendAttachments(medias)
 									}
 									
 									self.mediasIsLoading = false
@@ -316,7 +316,7 @@ struct ConversationFragment: View {
 					}
 					
 					if let medias = mediasOrNil {
-						conversationViewModel.mediasToSend.append(contentsOf: medias)
+						conversationViewModel.appendAttachments(medias)
 					}
 				}
 				
@@ -1888,7 +1888,7 @@ struct ImagePicker: UIViewControllerRepresentable {
 						do {
 							_ = try data!.write(to: path)
 							let attachment = Attachment(id: UUID().uuidString, name: (dateString.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? "") + ".jpeg", url: path, type: .image)
-							parent.selectedMedia.append(attachment)
+							parent.conversationViewModel.appendAttachments([attachment])
 						} catch {
 						}
 					}
@@ -1909,7 +1909,7 @@ struct ImagePicker: UIViewControllerRepresentable {
 							full: videoUrl!,
 							type: .video
 						)
-						parent.selectedMedia.append(attachment)
+						parent.conversationViewModel.appendAttachments([attachment])
 					}
 				}
 			default:

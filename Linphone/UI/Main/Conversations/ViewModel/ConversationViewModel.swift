@@ -89,6 +89,31 @@ class ConversationViewModel: ObservableObject {
 	@Published var mediasToSend: [Attachment] = []
 	var maxMediaCount = 12
 	
+	// SecureLink: the attachment limit of our servers (installer FILE_MAX_MB, 100 MiB). A bigger file was
+	// attached, then refused by the server and never delivered.
+	static let maxFileSizeMB = 100
+	
+	/// SecureLink: every picker adds its files here; a file over the servers' limit is left out, with a message
+	/// that names it.
+	func appendAttachments(_ medias: [Attachment]) {
+		var tooBig: [String] = []
+		let accepted = medias.filter { media in
+			let size = (try? media.full.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? media.size
+			if size > Self.maxFileSizeMB * 1024 * 1024 {
+				Log.warn("[ConversationViewModel] \(media.name) is \(size) bytes, over the \(Self.maxFileSizeMB) MB limit, not attached")
+				tooBig.append(media.name)
+				return false
+			}
+			return true
+		}
+		mediasToSend.append(contentsOf: accepted)
+		if !tooBig.isEmpty {
+			let key = tooBig.count == 1 ? "securelink_attachment_too_big_one" : "securelink_attachment_too_big_other"
+			let sentence = String(format: NSLocalizedString(key, comment: ""), Self.maxFileSizeMB, tooBig.joined(separator: ", "))
+			DispatchQueue.main.async { ToastViewModel.shared.show("SL:" + sentence, duration: 5) }
+		}
+	}
+	
 	var oldMessageReceived = false
 	
 	@Published var isShowSelectedMessageToDisplayDetails: Bool = false
