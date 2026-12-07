@@ -82,7 +82,7 @@ enum SecureLinkAccounts {
 			let present = core.authInfoList.contains { $0.username == login.username && $0.domain == login.domain
 				&& $0.realm == login.realm }
 			guard owner && !present else { continue }
-			Log.warn("[SecureLink Accounts] the login of \(login.username)@\(login.domain ?? "") went with the removed circle – put back")
+			Log.warn("[SecureLink Accounts] the login of \(login.username ?? "")@\(login.domain ?? "") went with the removed circle – put back")
 			core.addAuthInfo(info: login)
 		}
 	}
