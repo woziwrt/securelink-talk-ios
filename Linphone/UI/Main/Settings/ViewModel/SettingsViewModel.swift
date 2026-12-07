@@ -371,7 +371,7 @@ class SettingsViewModel: ObservableObject {
 				for friend in friends {
 					_ = list.removeFriend(linphoneFriend: friend)
 				}
-				core.removeFriendList(list: list)
+				SecureLinkAccounts.removeFriendList(core, list)
 				Log.info("\(SettingsViewModel.TAG) Friend list \(nativeAddressBookFriendList) removed")
 			}
 			

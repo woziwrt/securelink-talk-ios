@@ -327,7 +327,7 @@ class AccountModel: ObservableObject {
 			// SecureLink, two servers: signing out of one company takes its people along, the other stays
 			if !wasLastAccount {
 				if !directory.isEmpty {
-					for list in core.friendsLists where list.uri == directory { core.removeFriendList(list: list) }
+					for list in core.friendsLists where list.uri == directory { SecureLinkAccounts.removeFriendList(core, list) }
 				}
 				// also when the account kept its directory in the phone-wide profile (the first circle, signed in by its QR)
 				// – at once, not with the next directory download (A2, 7. 11. 2026)
@@ -353,7 +353,7 @@ class AccountModel: ObservableObject {
 				SecureLinkAccounts.forgetServer(core)
 				core.friendsLists.forEach { list in
 					if list.type == .VCard4 || list.type == .CardDAV {
-						core.removeFriendList(list: list)
+						SecureLinkAccounts.removeFriendList(core, list)
 					} else {
 						list.friends.forEach { _ = list.removeFriend(linphoneFriend: $0) }
 					}

@@ -48,6 +48,19 @@ enum SecureLinkAccounts {
 		return account.findAuthInfo()
 	}
 
+	/// liblinphone downloads a vCard list holding only a raw pointer to it (FriendList::synchronizeFriendsFromServer):
+	/// a list removed while its download ran crashed the app as soon as the server asked for the password (iPhone 11,
+	/// 7. 12. 2026: a wiped circle at start). A removed list is kept alive two minutes, long enough for that download.
+	/// Core queue.
+	private static var removedLists: [FriendList] = []
+	static func removeFriendList(_ core: Core, _ list: FriendList) {
+		removedLists.append(list)
+		core.removeFriendList(list: list)
+		DispatchQueue.main.asyncAfter(deadline: .now() + 120) {
+			CoreContext.shared.doOnCoreQueue { _ in removedLists.removeAll { $0 === list } }
+		}
+	}
+
 	/// Only the login of this user name on this server, never liblinphone's guess – for removing one.
 	static func exactAuthInfo(_ core: Core, _ account: Account) -> AuthInfo? {
 		let user = account.params?.identityAddress?.username ?? ""
@@ -383,7 +396,7 @@ enum SecureLinkAccounts {
 		var removed = false
 		for list in lists where orphans.contains(list.uri ?? "") {
 			Log.warn("[SecureLink Accounts] directory \(list.displayName ?? "") belongs to no signed-in account – removed")
-			core.removeFriendList(list: list)
+			removeFriendList(core, list)
 			removed = true
 		}
 		// the phone-wide profile of a circle that left (the first one, signed in by its QR): liblinphone would create and
@@ -513,7 +526,7 @@ enum SecureLinkAccounts {
 		removeAccount(core, account)
 		if let authInfo = authInfo { core.removeAuthInfo(info: authInfo) }
 		if !directory.isEmpty {
-			for list in core.friendsLists where list.uri == directory { core.removeFriendList(list: list) }
+			for list in core.friendsLists where list.uri == directory { removeFriendList(core, list) }
 		}
 		if wasLastAccount {
 			core.clearAllAuthInfo()
@@ -528,7 +541,7 @@ enum SecureLinkAccounts {
 			forgetServer(core)
 			core.friendsLists.forEach { list in
 				if list.type == .VCard4 || list.type == .CardDAV {
-					core.removeFriendList(list: list)
+					removeFriendList(core, list)
 				} else {
 					list.friends.forEach { _ = list.removeFriend(linphoneFriend: $0) }
 				}
@@ -603,7 +616,7 @@ enum SecureLinkAccounts {
 
 	private static func fillDirectory(_ core: Core, _ link: String, _ name: String, _ vcards: String) {
 		// a new list each time: the list liblinphone made from the first profile does not let its friends go one by one
-		for old in core.friendsLists where old.uri == link { core.removeFriendList(list: old) }
+		for old in core.friendsLists where old.uri == link { removeFriendList(core, old) }
 		guard let list = try? core.createFriendList() else { return }
 		list.displayName = name
 		list.uri = link
