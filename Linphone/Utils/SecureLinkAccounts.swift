@@ -67,7 +67,7 @@ enum SecureLinkAccounts {
 			.compactMap { exactAuthInfo(core, $0)?.clone() }
 		core.removeAccountWithData(account: account)
 		guard !kept.isEmpty else { return }
-		for delay in [0.0, 2, 10, 60] {
+		for delay in [0.0, 0.25, 0.5, 1, 2, 5, 10, 60] {
 			DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
 				CoreContext.shared.doOnCoreQueue { core in restoreLogins(core, kept) }
 			}
