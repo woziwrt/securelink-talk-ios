@@ -141,12 +141,12 @@ class AccountLoginViewModel: ObservableObject {
 					
 					switch state {
 					case .Failed:  // If registration failed, remove account from core
-						if let authInfo = account.findAuthInfo() {
+						if let authInfo = SecureLinkAccounts.exactAuthInfo(core, account) {
 							core.removeAuthInfo(info: authInfo)
 						}
 						
 						Log.warn("Registration failed for account \(account.displayName()), deleting it from core")
-						core.removeAccountWithData(account: account)
+						SecureLinkAccounts.removeAccount(core, account)
 					default:
 						break
 					}
@@ -197,7 +197,7 @@ class AccountLoginViewModel: ObservableObject {
 		coreContext.doOnCoreQueue { core in
 			// To completely remove an Account
 			if let account = core.defaultAccount {
-				core.removeAccountWithData(account: account)
+				SecureLinkAccounts.removeAccount(core, account)
 				
 				// To remove all accounts use
 				core.clearAccounts()

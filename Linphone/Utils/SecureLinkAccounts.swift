@@ -48,6 +48,45 @@ enum SecureLinkAccounts {
 		return account.findAuthInfo()
 	}
 
+	/// Only the login of this user name on this server, never liblinphone's guess – for removing one.
+	static func exactAuthInfo(_ core: Core, _ account: Account) -> AuthInfo? {
+		let user = account.params?.identityAddress?.username ?? ""
+		let domain = account.params?.identityAddress?.domain ?? ""
+		guard !user.isEmpty else { return nil }
+		return core.authInfoList.first(where: { $0.username == user && ($0.domain == domain || $0.realm == domain) })
+	}
+
+	/// Removes [account] with its data. liblinphone then deletes the account's logins by user name only
+	/// (Core::findAuthInfo) and so also the login of another circle with the same user name – that circle asked for a
+	/// password at its next registration (desktop, Zenbook, 7. 12. 2026). The other circles' logins are kept aside and
+	/// put back once liblinphone is done (it deletes them when the server confirms the unregistration). Core queue.
+	static func removeAccount(_ core: Core, _ account: Account) {
+		let removed = account.params?.identityAddress?.asStringUriOnly() ?? ""
+		let kept = core.accountList
+			.filter { ($0.params?.identityAddress?.asStringUriOnly() ?? "") != removed }
+			.compactMap { exactAuthInfo(core, $0)?.clone() }
+		core.removeAccountWithData(account: account)
+		guard !kept.isEmpty else { return }
+		for delay in [0.0, 2, 10, 60] {
+			DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+				CoreContext.shared.doOnCoreQueue { core in restoreLogins(core, kept) }
+			}
+		}
+	}
+
+	private static func restoreLogins(_ core: Core, _ kept: [AuthInfo]) {
+		for login in kept {
+			// only for a circle still on the phone, and only when its login is gone
+			let owner = core.accountList.contains { $0.params?.identityAddress?.username == login.username
+				&& ($0.params?.identityAddress?.domain == login.domain || $0.params?.identityAddress?.domain == login.realm) }
+			let present = core.authInfoList.contains { $0.username == login.username && $0.domain == login.domain
+				&& $0.realm == login.realm }
+			guard owner && !present else { continue }
+			Log.warn("[SecureLink Accounts] the login of \(login.username)@\(login.domain ?? "") went with the removed circle – put back")
+			core.addAuthInfo(info: login)
+		}
+	}
+
 	/// The directory address of [account]: its own value, else – a circle signed in before the value existed – the
 	/// phone-wide profile of its domain. "" = none (logged: before, such a circle silently never loaded its people).
 	static func directoryURL(_ core: Core?, _ account: Account) -> String {
@@ -224,8 +263,8 @@ enum SecureLinkAccounts {
 		for old in core.accountList where old.params?.identityAddress?.domain == domain
 			&& old.params?.identityAddress?.username != identity.username {
 			Log.warn("[SecureLink Accounts] replacing the account \(old.params?.identityAddress?.asStringUriOnly() ?? "")")
-			let oldAuth = old.findAuthInfo()
-			core.removeAccountWithData(account: old)
+			let oldAuth = exactAuthInfo(core, old)
+			removeAccount(core, old)
 			AccountModel.removeCredentialsAfterUnregister(core: core, account: old, authInfo: oldAuth)
 		}
 
@@ -466,9 +505,9 @@ enum SecureLinkAccounts {
 	/// and delete everything" in AccountModel.logout). Blocked: no unregister will come, so the credentials go at once.
 	static func wipeAccount(_ core: Core, _ account: Account) {
 		let wasLastAccount = core.accountList.count <= 1
-		let authInfo = ownAuthInfo(core, account)
+		let authInfo = exactAuthInfo(core, account)
 		let directory = setting(account, "dir_url")
-		core.removeAccountWithData(account: account)
+		removeAccount(core, account)
 		if let authInfo = authInfo { core.removeAuthInfo(info: authInfo) }
 		if !directory.isEmpty {
 			for list in core.friendsLists where list.uri == directory { core.removeFriendList(list: list) }

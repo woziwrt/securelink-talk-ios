@@ -320,9 +320,10 @@ class AccountModel: ObservableObject {
 		CoreContext.shared.doOnCoreQueue { core in
 			Log.info("Account \(self.account.displayName()) has been removed")
 			let wasLastAccount = core.accountList.count <= 1   // removal may complete later (unregister first)
-			let authInfo = self.account.findAuthInfo()
+			// SecureLink: this circle's own login only (findAuthInfo matches the user name only); the other circles keep theirs
+			let authInfo = SecureLinkAccounts.exactAuthInfo(core, self.account)
 			let directory = SecureLinkAccounts.setting(self.account, "dir_url")
-			core.removeAccountWithData(account: self.account)
+			SecureLinkAccounts.removeAccount(core, self.account)
 			// SecureLink, two servers: signing out of one company takes its people along, the other stays
 			if !wasLastAccount {
 				if !directory.isEmpty {
