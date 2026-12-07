@@ -230,7 +230,10 @@ enum SecureLinkAccounts {
 		guard let identity = try? factory.createAddress(addr: profile.getString(section: "proxy_0", key: "reg_identity", defaultString: "")),
 			  let server = try? factory.createAddress(addr: profile.getString(section: "proxy_0", key: "reg_proxy", defaultString: "")),
 			  let username = Optional(profile.getString(section: "auth_info_0", key: "username", defaultString: "")), !username.isEmpty,
-			  let password = Optional(profile.getString(section: "auth_info_0", key: "passwd", defaultString: "")), !password.isEmpty,
+			  // another device of the same person (securelink-user device) gets the SHA-256 digest, never the password
+			  let password = Optional(profile.getString(section: "auth_info_0", key: "passwd", defaultString: "")),
+			  let ha1 = Optional(profile.getString(section: "auth_info_0", key: "ha1", defaultString: "")),
+			  !password.isEmpty || !ha1.isEmpty,
 			  let newParams = try? core.createAccountParams() else {
 			Log.error("[SecureLink Accounts] the profile has an incomplete account")
 			return false
@@ -311,7 +314,7 @@ enum SecureLinkAccounts {
 
 		let realm = profile.getString(section: "auth_info_0", key: "realm", defaultString: domain)
 		let algorithm = profile.getString(section: "auth_info_0", key: "algorithm", defaultString: "SHA-256")
-		guard let auth = try? factory.createAuthInfo(username: username, userid: nil, passwd: password, ha1: nil, realm: realm,
+		guard let auth = try? factory.createAuthInfo(username: username, userid: nil, passwd: password.isEmpty ? nil : password, ha1: password.isEmpty ? ha1 : nil, realm: realm,
 													 domain: domain, algorithm: algorithm) else {
 			Log.error("[SecureLink Accounts] the account could not be created")
 			return false
