@@ -428,26 +428,41 @@ class ConversationViewModel: ObservableObject {
 		}
 	}
 	
+	/// SecureLink: what a row shows for [message]. A copy of an own message with a file, sent from another device of the
+	/// same account, is downloaded after the recipients' receipts came: the receipts move it to Displayed, the download
+	/// then to FileTransferInProgress and FileTransferDone, and no receipt comes any more – the row kept the sending wheel
+	/// until the app restarted (iPhone 11, 7. 12. 2026; iPhone 16, 4. 12.). For an outgoing message in a file transfer
+	/// state the recipients' receipts decide, as they do once the app reloads the message.
+	static func status(of message: ChatMessage) -> Message.Status {
+		switch message.state {
+		case .InProgress: return .sending
+		case .Delivered: return .sent
+		case .DeliveredToUser: return .received
+		case .Displayed: return .read
+		case .NotDelivered: return .error
+		case .FileTransferDone, .FileTransferInProgress, .FileTransferError:
+			guard message.isOutgoing else { return .sending }
+			let everyone = max(message.chatRoom?.participants.count ?? 1, 1)
+			let read = message.getParticipantsByImdnState(state: .Displayed).count
+			let received = read + message.getParticipantsByImdnState(state: .DeliveredToUser).count
+			let sent = received + message.getParticipantsByImdnState(state: .Delivered).count
+			if read >= everyone { return .read }
+			if received >= everyone { return .received }
+			if sent >= everyone { return .sent }
+			// no receipt yet: an upload of this phone still goes (or failed); a copy from another device already did
+			if message.state == .FileTransferError { return .error }
+			return message.state == .FileTransferDone ? .sent : .sending
+		default: return .sending
+		}
+	}
+
 	// SecureLink: rows are found by message id below – a queued message has none yet, and an empty id matched some other
 	// row (a queued message showed an error icon); such a message is refreshed by the reload once it leaves
 	func addChatMessageDelegate(message: ChatMessage) {
 		Log.info("[ConversationViewModel] following message \(message.messageId) outgoing=\(message.isOutgoing) state \(message.state)")
 		if self.sharedMainViewModel.displayedConversation != nil {
 			var statusTmp: Message.Status? = .sending
-			switch message.state {
-			case .InProgress:
-				statusTmp = .sending
-			case .Delivered:
-				statusTmp = .sent
-			case .DeliveredToUser:
-				statusTmp = .received
-			case .Displayed:
-				statusTmp = .read
-			case .NotDelivered:
-				statusTmp = .error
-			default:
-				statusTmp = .sending
-			}
+			statusTmp = ConversationViewModel.status(of: message)
 			
 			let ephemeralExpireTimeTmp = message.ephemeralExpireTime
 			
@@ -506,20 +521,7 @@ class ConversationViewModel: ObservableObject {
 						self.reloadAfterQueuedSent()
 					}
 					var statusTmp: Message.Status?
-					switch message.state {
-					case .InProgress:
-						statusTmp = .sending
-					case .Delivered:
-						statusTmp = .sent
-					case .DeliveredToUser:
-						statusTmp = .received
-					case .Displayed:
-						statusTmp = .read
-					case .NotDelivered:
-						statusTmp = .error
-					default:
-						statusTmp = .sending
-					}
+					statusTmp = ConversationViewModel.status(of: message)
 					if msgState == .FileTransferDone {
 						message.contents.filter({ $0.type != "text" }).enumerated().forEach { (contentIndex, content) in
 							guard
@@ -657,6 +659,16 @@ class ConversationViewModel: ObservableObject {
 							} else {
 								self.attachmentTransferInProgress = self.conversationMessagesSection[0].rows[indexMessage].message.attachments[attachmentIndex]
 							}
+						}
+					}
+				}, onParticipantImdnStateChanged: { (message: ChatMessage, _: ParticipantImdnState) in
+					// SecureLink: a receipt for a message whose own state stays FileTransferDone (see status(of:))
+					let statusNow = ConversationViewModel.status(of: message)
+					DispatchQueue.main.async {
+						if !self.conversationMessagesSection.isEmpty,
+						   let indexMessage = self.conversationMessagesSection[0].rows.firstIndex(where: { !message.messageId.isEmpty && $0.eventModel.eventLogId == message.messageId }),
+						   self.conversationMessagesSection[0].rows[indexMessage].message.status != statusNow {
+							self.conversationMessagesSection[0].rows[indexMessage].message.status = statusNow
 						}
 					}
 				}, onEphemeralMessageTimerStarted: { (message: ChatMessage) in
@@ -975,20 +987,7 @@ class ConversationViewModel: ObservableObject {
 					let isFirstMessageTmp = chatMessage.isOutgoing  ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
 					
 					var statusTmp: Message.Status? = .sending
-					switch chatMessage.state {
-					case .InProgress:
-						statusTmp = .sending
-					case .Delivered:
-						statusTmp = .sent
-					case .DeliveredToUser:
-						statusTmp = .received
-					case .Displayed:
-						statusTmp = .read
-					case .NotDelivered:
-						statusTmp = .error
-					default:
-						statusTmp = .sending
-					}
+					statusTmp = ConversationViewModel.status(of: chatMessage)
 					
 					var reactionsTmp: [String] = []
 					chatMessage.reactions.forEach({ chatMessageReaction in
@@ -1236,20 +1235,7 @@ class ConversationViewModel: ObservableObject {
 					let isFirstMessageTmp = chatMessage.isOutgoing ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
 					
 					var statusTmp: Message.Status? = .sending
-					switch chatMessage.state {
-					case .InProgress:
-						statusTmp = .sending
-					case .Delivered:
-						statusTmp = .sent
-					case .DeliveredToUser:
-						statusTmp = .received
-					case .Displayed:
-						statusTmp = .read
-					case .NotDelivered:
-						statusTmp = .error
-					default:
-						statusTmp = .sending
-					}
+					statusTmp = ConversationViewModel.status(of: chatMessage)
 					
 					var reactionsTmp: [String] = []
 					chatMessage.reactions.forEach({ chatMessageReaction in
@@ -1528,20 +1514,7 @@ class ConversationViewModel: ObservableObject {
 				let isFirstMessageTmp = chatMessage.isOutgoing ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
 				
 				var statusTmp: Message.Status? = .sending
-				switch chatMessage.state {
-				case .InProgress:
-					statusTmp = .sending
-				case .Delivered:
-					statusTmp = .sent
-				case .DeliveredToUser:
-					statusTmp = .received
-				case .Displayed:
-					statusTmp = .read
-				case .NotDelivered:
-					statusTmp = .error
-				default:
-					statusTmp = .sending
-				}
+				statusTmp = ConversationViewModel.status(of: chatMessage)
 				
 				var reactionsTmp: [String] = []
 				chatMessage.reactions.forEach({ chatMessageReaction in
@@ -1774,20 +1747,7 @@ class ConversationViewModel: ObservableObject {
 		let isFirstMessageTmp = true
 		
 		var statusTmp: Message.Status? = .sending
-		switch chatMessage.state {
-		case .InProgress:
-			statusTmp = .sending
-		case .Delivered:
-			statusTmp = .sent
-		case .DeliveredToUser:
-			statusTmp = .received
-		case .Displayed:
-			statusTmp = .read
-		case .NotDelivered:
-			statusTmp = .error
-		default:
-			statusTmp = .sending
-		}
+		statusTmp = ConversationViewModel.status(of: chatMessage)
 		
 		var reactionsTmp: [String] = []
 		chatMessage.reactions.forEach({ chatMessageReaction in
@@ -2138,20 +2098,7 @@ class ConversationViewModel: ObservableObject {
 							let isFirstMessageTmp = chatMessage.isOutgoing ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
 							
 							var statusTmp: Message.Status? = .sending
-							switch chatMessage.state {
-							case .InProgress:
-								statusTmp = .sending
-							case .Delivered:
-								statusTmp = .sent
-							case .DeliveredToUser:
-								statusTmp = .received
-							case .Displayed:
-								statusTmp = .read
-							case .NotDelivered:
-								statusTmp = .error
-							default:
-								statusTmp = .sending
-							}
+							statusTmp = ConversationViewModel.status(of: chatMessage)
 							
 							var reactionsTmp: [String] = []
 							chatMessage.reactions.forEach({ chatMessageReaction in
@@ -3440,20 +3387,7 @@ class ConversationViewModel: ObservableObject {
 					let isFirstMessageTmp = chatMessage.isOutgoing ? isFirstMessageOutgoingTmp : isFirstMessageIncomingTmp
 					
 					var statusTmp: Message.Status? = .sending
-					switch chatMessage.state {
-					case .InProgress:
-						statusTmp = .sending
-					case .Delivered:
-						statusTmp = .sent
-					case .DeliveredToUser:
-						statusTmp = .received
-					case .Displayed:
-						statusTmp = .read
-					case .NotDelivered:
-						statusTmp = .error
-					default:
-						statusTmp = .sending
-					}
+					statusTmp = ConversationViewModel.status(of: chatMessage)
 					
 					var reactionsTmp: [String] = []
 					chatMessage.reactions.forEach({ chatMessageReaction in
