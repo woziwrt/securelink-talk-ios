@@ -431,6 +431,7 @@ class ConversationViewModel: ObservableObject {
 	// SecureLink: rows are found by message id below – a queued message has none yet, and an empty id matched some other
 	// row (a queued message showed an error icon); such a message is refreshed by the reload once it leaves
 	func addChatMessageDelegate(message: ChatMessage) {
+		Log.info("[ConversationViewModel] following message \(message.messageId) outgoing=\(message.isOutgoing) state \(message.state)")
 		if self.sharedMainViewModel.displayedConversation != nil {
 			var statusTmp: Message.Status? = .sending
 			switch message.state {
@@ -475,6 +476,11 @@ class ConversationViewModel: ObservableObject {
 			
 			self.coreContext.doOnCoreQueue { _ in
 				let chatMessageDelegate = ChatMessageDelegateStub(onMsgStateChanged: { (message: ChatMessage, msgState: ChatMessage.State) in
+					// SecureLink: the spinning wheel on a picture sent from another device of the same account (iPhone 16,
+					// 4. 12. 2026) – the row must follow every state; logged until the cause is found
+					let rowFound = !self.conversationMessagesSection.isEmpty && self.conversationMessagesSection[0].rows.contains(where: {
+						!message.messageId.isEmpty && $0.eventModel.eventLogId == message.messageId })
+					Log.info("[ConversationViewModel] message \(message.messageId) outgoing=\(message.isOutgoing) state \(msgState) (now \(message.state)), row found: \(rowFound)")
 					if msgState == .Queued || msgState == .PendingDelivery {
 						self.hadQueuedMessages = true
 						if let eventLog = message.eventLog, self.firstSighting(message) {
