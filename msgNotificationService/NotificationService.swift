@@ -150,17 +150,15 @@ class NotificationService: UNNotificationServiceExtension {
                 if let chatRoomInviteAddr = bestAttemptContent.userInfo["chat-room-addr"] as? String, !chatRoomInviteAddr.isEmpty {
                     bestAttemptContent.body = String(localized: "GC_MSG")
                     Log.info("fetch chat room for invite, addr: \(chatRoomInviteAddr)")
-                    let chatRoom = lc?.getNewChatRoomFromConfAddr(chatRoomAddr: chatRoomInviteAddr)
-                    Log.info("chat room invite received from: \(chatRoom?.subject ?? "unknown")")
-                    // SecureLink: opening a chat creates the encrypted room – the invite cannot be hidden without Apple's
-                    // filtering entitlement (an empty content made iOS show the raw text), so name who opened it
-                    let other = chatRoom?.participants.first?.address
-                    // SecureLink: in a group the first participant is not necessarily who created it – no name there
-                    let isGroup = chatRoom.map { !$0.hasCapability(mask: ChatRoom.Capabilities.OneToOne.rawValue) } ?? false
-                    // SecureLink: accounts are numbers – the name comes from this phone's directory
-                    let name = isGroup ? "" : (other?.asStringUriOnly().getDisplayNameFromSipAddress(lc: lc!) ?? other?.displayName ?? "")
+                    // SecureLink: the chat room must be released BEFORE the core stops. Released after stopCore(), its
+                    // conference unsubscribed through the SIP stack that was already gone – the extension crashed at
+                    // every chat invite (EXC_BAD_ACCESS in ClientConference::~ClientConference, iPhone 16, 1.–11. 12. 2026).
+                    // The scope below ends the room's lifetime here.
+                    do {
+                        let chatRoom = lc?.getNewChatRoomFromConfAddr(chatRoomAddr: chatRoomInviteAddr)
+                        Log.info("chat room invite received from: \(chatRoom?.subject ?? "unknown")")
+                    }
                     // SecureLink (Petr 15. 10.): no name in any notification – iOS keeps delivered notifications on the phone
-                    _ = name
                     bestAttemptContent.title = "SecureLink"
                     bestAttemptContent.body = String(localized: "GC_MSG")
                     stopCore()
@@ -283,7 +281,10 @@ class NotificationService: UNNotificationServiceExtension {
         } else if message.isConferenceInvitationCancellation {
             content =  String(localized: "message_meeting_invitation_cancelled_notification")
         } else {
-            content = message.isText ? message.textContent! : "🗻"
+            // SecureLink: a message with an attachment reports isText but has no text – the force unwrap crashed the
+            // extension before the delivery notice went out, so the sender saw "delivered" one message late
+            // (iPhone 16, 11 Dec 2026, crash at this line)
+            content = message.isText ? (message.textContent ?? "") : "🗻"
         }
         
         let fromAddr = message.fromAddr?.username
@@ -297,7 +298,7 @@ class NotificationService: UNNotificationServiceExtension {
         } else if let sipDisplayName = message.fromAddr?.displayName, !sipDisplayName.isEmpty {
             from = sipDisplayName   // SecureLink: the name the sender's account carries, before the bare username
         } else {
-            from = fromAddr!
+            from = fromAddr ?? ""   // SecureLink: never crash the extension on a missing sender (see content above)
         }
         
         var msgData = MsgData(from: fromAddr, body: "", subtitle: "", callId: callId, localAddr: localUri, peerAddr: peerUri)
