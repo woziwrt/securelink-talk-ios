@@ -25,9 +25,9 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Build tools (ninja, pystache)
+      - name: Build tools (ninja, doxygen, pystache, …)
         run: |
-          brew install ninja
+          brew install ninja doxygen nasm yasm meson   # what linphone-sdk CheckBuildTools*.cmake asks for
           python -m pip install pystache six
           git config --global user.name "SecureLink CI"
           git config --global user.email "ci@securelink.invalid"
