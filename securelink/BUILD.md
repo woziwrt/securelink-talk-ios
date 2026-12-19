@@ -22,7 +22,7 @@ git apply ../linphone-iphone/securelink/linphone-sdk-5.5.29-lime-user-on-account
 git -C external/mbedtls fetch https://github.com/Mbed-TLS/mbedtls.git tag v3.6.7
 git -C external/mbedtls checkout 068ff080b369adfac81509f9b57b2afabaf82dc5   # v3.6.7
 git -C external/mbedtls submodule update --init                             # framework dde0c4a0
-git -C external/mbedtls am ../../../linphone-iphone/securelink/mbedtls-3.6.7/*.patch
+git -C external/mbedtls am "$PWD"/../linphone-iphone/securelink/mbedtls-3.6.7/*.patch   # absolute: the shell expands the glob here
 cmake --preset=ios-sdk -G Ninja -B build-ios \
   -DLINPHONESDK_IOS_ARCHS=arm64 -DLINPHONESDK_IOS_PLATFORM=Iphone \
   -DENABLE_PQCRYPTO=ON -DENABLE_NON_FREE_FEATURES=ON -DENABLE_VIDEO=OFF

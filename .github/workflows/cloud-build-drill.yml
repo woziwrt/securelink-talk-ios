@@ -52,7 +52,8 @@ jobs:
           git -C external/mbedtls fetch https://github.com/Mbed-TLS/mbedtls.git tag v3.6.7
           git -C external/mbedtls checkout "$MBEDTLS_COMMIT"
           git -C external/mbedtls submodule update --init
-          git -C external/mbedtls am ../../../linphone-iphone/securelink/mbedtls-3.6.7/*.patch
+          # absolute path: the shell expands the glob in this directory, not in external/mbedtls
+          git -C external/mbedtls am "$PWD"/../linphone-iphone/securelink/mbedtls-3.6.7/*.patch
 
       - name: Build linphone-sdk for iOS (arm64, post-quantum engine)
         working-directory: linphone-sdk-src
