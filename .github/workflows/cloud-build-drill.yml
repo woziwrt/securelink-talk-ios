@@ -1,0 +1,82 @@
+# Cloud build drill: build SecureLink Talk for iOS exactly as securelink/BUILD.md describes,
+# on GitHub's Apple-silicon runner with Xcode 27 (Xcode 27 no longer runs on Intel Macs).
+# Unsigned on purpose: it only proves that the SDK and the app compile in the cloud; nothing is uploaded.
+name: Cloud build drill (iOS, Xcode 27)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci-zkouska]
+
+jobs:
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 300
+    env:
+      SDK_COMMIT: 80bf7c1d269a185dbe30248271c6590887637e4f   # linphone-sdk 5.5.29
+      MBEDTLS_COMMIT: 068ff080b369adfac81509f9b57b2afabaf82dc5   # Mbed TLS v3.6.7
+    steps:
+      - name: Runner and toolchain
+        run: |
+          sw_vers; uname -m; xcodebuild -version; xcode-select -p
+          echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Build tools (ninja, pystache)
+        run: |
+          brew install ninja
+          python -m pip install pystache six
+          git config --global user.name "SecureLink CI"
+          git config --global user.email "ci@securelink.invalid"
+
+      - name: Check out the app (with tags, GeneratedGit.swift needs them)
+        uses: actions/checkout@v4
+        with:
+          path: linphone-iphone
+          fetch-depth: 0
+
+      - name: linphone-sdk 5.5.29 source + SecureLink patches
+        run: |
+          git clone https://github.com/BelledonneCommunications/linphone-sdk.git linphone-sdk-src
+          cd linphone-sdk-src
+          git checkout "$SDK_COMMIT"
+          git submodule update --init --recursive
+          P=../linphone-iphone/securelink
+          git apply $P/linphone-sdk-5.5.29-developer-dir.patch
+          git apply $P/linphone-sdk-5.5.29-no-secrets-in-log.patch
+          git apply $P/linphone-sdk-5.5.29-conference-list-account.patch
+          git apply $P/linphone-sdk-5.5.29-lime-user-on-account-removal.patch
+          git -C external/mbedtls fetch https://github.com/Mbed-TLS/mbedtls.git tag v3.6.7
+          git -C external/mbedtls checkout "$MBEDTLS_COMMIT"
+          git -C external/mbedtls submodule update --init
+          git -C external/mbedtls am ../../../linphone-iphone/securelink/mbedtls-3.6.7/*.patch
+
+      - name: Build linphone-sdk for iOS (arm64, post-quantum engine)
+        working-directory: linphone-sdk-src
+        run: |
+          set -o pipefail
+          cmake --preset=ios-sdk -G Ninja -B build-ios \
+            -DLINPHONESDK_IOS_ARCHS=arm64 -DLINPHONESDK_IOS_PLATFORM=Iphone \
+            -DENABLE_PQCRYPTO=ON -DENABLE_NON_FREE_FEATURES=ON -DENABLE_VIDEO=OFF \
+            -DPython3_EXECUTABLE="$(which python)" 2>&1 | tee ../configure-sdk.log
+          cmake --build build-ios 2>&1 | tee ../build-sdk.log
+          MC=$(find build-ios -path '*mbedcrypto.framework/mbedcrypto' | head -1)
+          strings "$MC" | grep -q "Mbed TLS 3.6.7" && echo "mbedcrypto = Mbed TLS 3.6.7 OK"
+
+      - name: Build the app (Release, generic iOS device, unsigned)
+        working-directory: linphone-iphone
+        run: |
+          set -o pipefail
+          xcodebuild -project LinphoneApp.xcodeproj -scheme Linphone -configuration Release \
+            -destination generic/platform=iOS -derivedDataPath ../dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee ../build-app.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" | head -200
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: '*.log'
